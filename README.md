@@ -17,6 +17,11 @@ dependencies {
 
 The library supports Android API 16 and newer. The sample app requires API 23 because of its current AndroidX UI dependencies.
 
+The `app` module is a Jetpack Compose + Material 3 sample. It displays the bitmap
+created by `Bitmapji.create` and draws that same bitmap in a Compose `Canvas`
+confetti animation, with system light/dark themes. The library itself remains
+independent of Compose.
+
 ## Usage
 
 ```kotlin

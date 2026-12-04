@@ -1,4 +1,5 @@
 <resources>
     <string name="app_name">Bitmapji</string>
     <string name="confetti">Confetti</string>
+    <string name="bitmap_description">Heart emoji rendered as a bitmap</string>
 </resources>

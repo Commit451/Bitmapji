@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sample_window_background">#142232</color>
+    <color name="sample_accent">#FFD05A</color>
+</resources>

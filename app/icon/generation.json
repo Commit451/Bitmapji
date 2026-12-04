@@ -1,0 +1,13 @@
+{
+  "provider": "openai-codex",
+  "model": "gpt-image-2-medium",
+  "aspectRatio": "square",
+  "requestedSize": "1024x1024",
+  "requestedQuality": "medium",
+  "reportedSize": "1254x1254",
+  "reportedQuality": "low",
+  "actualPixelSize": [1254, 1254],
+  "originalFile": "generated-source.png",
+  "originalSha256": "2c5722c04fc17a40d1bab794f11803a6f54606705a404085f013880f37adf39e",
+  "prompt": "Create an original premium Android app launcher icon for Bitmapji, a small developer sample app that turns emoji into bitmap images. Square full-bleed 1024x1024 or larger artwork. NO text, NO lettering, NO border, NO mockup, NO external rounded-square container, NO watermark or logo of an existing company. Background is perfectly flat solid deep ink navy #142232 all the way to all four edges, no texture, gradients, light rays or ground shadow. Center a single bold happy golden-yellow emoji face, essentially circular, with a clean geometric silhouette and TWO friendly dark ink vertical oval eyes and one broad dark ink curved smile. The upper-right/right rim of the circular face breaks into three or four chunky square pixels, connecting the emoji with bitmap art; a couple of separated golden and mint-teal square pixels float just outside its upper-right rim. Keep all pixels large enough to read at 48px and visually balanced. Face color warm golden #FFD05A, with only very restrained flat warm-orange shading at lower rim if needed. Use a charming modern flat vector-like visual style with crisp antialiased edges, very minimal palette, no glossy 3D rendering, no tiny detailing, no outlines. The whole face-and-pixels emblem occupies the central 66 percent of canvas width and height and is centered as one balanced group. Leave a generous completely empty navy margin on every side so the complete emblem can be cleanly isolated as one adaptive launcher foreground. It should communicate playful emoji + precise pixels and read instantly as a friendly smile at tiny sizes."
+}

@@ -16,7 +16,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|center_horizontal"
         android:layout_margin="16dp"
-        android:text="Confetti" />
+        android:text="@string/confetti" />
 
     <FrameLayout
         android:id="@+id/confetti"

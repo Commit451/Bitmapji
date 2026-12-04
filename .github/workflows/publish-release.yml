@@ -3,39 +3,58 @@ name: Publish Release
 on:
   push:
     tags:
-      - '*'
+      - '[0-9]*'
 
-env:
-  RELEASE_SIGNING_ENABLED: true
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   publish:
-
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     if: github.repository == 'Commit451/Bitmapji'
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v7.0.1
 
-      - name: Install JDK 11
-        uses: actions/setup-java@v1
+      - name: Validate release version
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Release tags must be numeric versions such as 1.0.2 (no v prefix)."
+            exit 1
+          fi
+
+      - name: Configure JDK
+        uses: actions/setup-java@v6.3.0
         with:
-          java-version: 11
+          distribution: zulu
+          java-version: '21'
 
-      - name: Set version
-        run: sed -i "s/VERSION_NAME=0.0.1/VERSION_NAME=$GITHUB_REF_NAME/" gradle.properties
+      - name: Set up Gradle and validate wrapper
+        uses: gradle/actions/setup-gradle@v6.4.1
 
-      - name: Upload release
-        run: ./gradlew publishAllPublicationsToMavenCentralRepository --no-daemon --no-parallel
+      - name: Build, test, and lint release
+        run: ./gradlew build lintRelease -PVERSION_NAME="$GITHUB_REF_NAME" --warning-mode all
+
+      - name: Release to Maven Central
+        shell: bash
+        run: |
+          for name in ORG_GRADLE_PROJECT_mavenCentralUsername ORG_GRADLE_PROJECT_mavenCentralPassword ORG_GRADLE_PROJECT_signingInMemoryKey; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing release credential: $name"
+              exit 1
+            fi
+          done
+          ./gradlew :bitmapji:publishAndReleaseToMavenCentral -PVERSION_NAME="$GITHUB_REF_NAME" --no-configuration-cache
         env:
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.SONATYPE_NEXUS_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.SONATYPE_NEXUS_PASSWORD }}
+          RELEASE_SIGNING_ENABLED: 'true'
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_PRIVATE_KEY }}
           ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_PASSWORD }}
-
-      - name: Publish release
-        run: ./gradlew closeAndReleaseRepository --no-daemon --no-parallel
-        env:
-          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.SONATYPE_NEXUS_USERNAME }}
-          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.SONATYPE_NEXUS_PASSWORD }}

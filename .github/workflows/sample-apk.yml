@@ -1,0 +1,225 @@
+name: ARM64 sample APK delivery
+
+on:
+  # One-off delivery branch; this workflow is not enabled on main.
+  push:
+    branches: [ci/bitmapji-arm64-sample-upload]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bitmapji-sample-delivery
+  cancel-in-progress: false
+
+jobs:
+  sample:
+    if: github.repository == 'Commit451/Bitmapji' && github.ref == 'refs/heads/ci/bitmapji-arm64-sample-upload'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    env:
+      BUILD_TOOLS_VERSION: '37.0.0'
+      APK: app/build/outputs/apk/debug/app-debug.apk
+      RELEASE_NOTE: Bitmapji sample debug APK; source ${{ github.sha }}; ARM64 Actions run ${{ github.run_id }}, attempt ${{ github.run_attempt }}.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Configure JDK
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: zulu
+          java-version: '21'
+          architecture: aarch64
+
+      - name: Set up Gradle and validate wrapper
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: ''
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
+
+      - name: Install SDK and checksum-pinned Commit451 ARM64 tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          sdkmanager "platforms;android-37.0" "build-tools;$BUILD_TOOLS_VERSION"
+          python3 - <<'PY'
+          import hashlib, os, pathlib, urllib.request
+          tools = {
+              'aapt2': 'a41b31103da2bac2fadb53017b57e8d1f11499b8e2ff9ed89d5e31158406ae4d',
+              'aidl': '71d53217765b1100c926ad6c86545f145081d3342bc914f83adc59ec315eaa64',
+              'zipalign': '8d04801629e7021c10ee419a3e22a9ebc382289911ac366a94a09db798eb5d07',
+              'split-select': '08f438823583fcced382a43414f789d157e85baa9f97fdcbddbc32ebd1b3f364',
+          }
+          dest = pathlib.Path(os.environ['ANDROID_HOME']) / 'build-tools' / os.environ['BUILD_TOOLS_VERSION']
+          for name, digest in tools.items():
+              url = f'https://github.com/Commit451/android-arm-build-tools/releases/download/platform-tools-37.0.0/{name}'
+              with urllib.request.urlopen(url, timeout=120) as response:
+                  data = response.read()
+              if hashlib.sha256(data).hexdigest() != digest:
+                  raise SystemExit(f'Checksum mismatch for {name}')
+              (dest / name).write_bytes(data)
+              (dest / name).chmod(0o755)
+              print(f'Verified ARM64 {name}: {digest}')
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'arm-build-tools.gradle').write_text('''
+          allprojects {
+              plugins.withId('com.android.application') { android.buildToolsVersion = '37.0.0' }
+              plugins.withId('com.android.library') { android.buildToolsVersion = '37.0.0' }
+          }
+          ''')
+          PY
+          file "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt2"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt2" version
+
+      - name: Build, test, and lint the sample on ARM64
+        shell: bash
+        run: |
+          ./gradlew :app:assembleDebug :app:lintDebug :bitmapji:testDebugUnitTest \
+            --no-daemon --max-workers=2 --warning-mode all \
+            --init-script "$RUNNER_TEMP/arm-build-tools.gradle" \
+            -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION/aapt2"
+
+      - name: Verify APK metadata, signature, and alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS_VERSION"
+          "$tools/apksigner" verify --verbose --print-certs "$APK"
+          "$tools/zipalign" -c 4 "$APK"
+          "$tools/aapt2" dump badging "$APK"
+          sha256sum "$APK"
+          python3 - <<'PY'
+          import json, os, pathlib
+          metadata = json.loads(pathlib.Path(os.environ['APK']).with_name('output-metadata.json').read_text())
+          if metadata['applicationId'] != 'com.commit451.bitmapji.sample':
+              raise SystemExit('Unexpected APK application ID')
+          if len(metadata['elements']) != 1 or metadata['elements'][0]['outputFile'] != 'app-debug.apk':
+              raise SystemExit('Unexpected APK outputs')
+          PY
+
+      - name: Retain verified APK and reports before publishing
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Bitmapji-sample-arm64-${{ github.sha }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/output-metadata.json
+            app/build/reports/lint-results-debug.html
+            bitmapji/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Check Drebin access without replacing an existing sample
+        env:
+          DREBIN_API_KEY: ${{ secrets.DREBIN_API_KEY }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.parse, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          key = os.environ['DREBIN_API_KEY']
+          if not key:
+              raise SystemExit('DREBIN_API_KEY is not configured')
+          opener = urllib.request.build_opener(NoRedirect)
+          token, seen = None, set()
+          for _ in range(1000):
+              query = {'pageSize': '100'}
+              if token:
+                  query['pageToken'] = token
+              request = urllib.request.Request('https://api.drebin451.com/v1/apps?' + urllib.parse.urlencode(query),
+                  headers={'X-API-Key': key, 'Cache-Control': 'no-cache'})
+              with opener.open(request, timeout=120) as response:
+                  page = json.load(response)
+              if any(app['applicationId'] == 'com.commit451.bitmapji.sample' for app in page['items']):
+                  raise SystemExit('Existing sample found; signer/version review is required before another upload')
+              token = page.get('nextPageToken')
+              if not token:
+                  break
+              if token in seen:
+                  raise SystemExit('Repeated Drebin page token')
+              seen.add(token)
+          else:
+              raise SystemExit('Drebin pagination limit exceeded')
+          print('Drebin access verified; no existing sample will be replaced')
+          PY
+
+      - name: Upload sample to Drebin451
+        id: upload
+        uses: Commit451/drebin451-release@6bd9c5cc88b9f2b00d9bd6e63131fbc75ce5a18f # v1.0.2
+        with:
+          api-key: ${{ secrets.DREBIN_API_KEY }}
+          apk-path: ${{ env.APK }}
+          upload-url: https://api.drebin451.com/v1/apps
+          note: ${{ env.RELEASE_NOTE }}
+          timeout-seconds: '300'
+
+      - name: Read back exact version and verify downloaded APK bytes
+        env:
+          DREBIN_API_KEY: ${{ secrets.DREBIN_API_KEY }}
+          DREBIN_APP_ID: ${{ steps.upload.outputs.app-id }}
+          DREBIN_VERSION_ID: ${{ steps.upload.outputs.version-id }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess, urllib.parse, urllib.request
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args):
+                  return None
+          opener = urllib.request.build_opener(NoRedirect)
+          def api(path, binary=False):
+              request = urllib.request.Request('https://api.drebin451.com/v1' + path,
+                  headers={'X-API-Key': os.environ['DREBIN_API_KEY'], 'Cache-Control': 'no-cache'})
+              with opener.open(request, timeout=120) as response:
+                  return response.read() if binary else json.load(response)
+          app_id, version_id = (urllib.parse.quote(os.environ[name], safe='') for name in ('DREBIN_APP_ID', 'DREBIN_VERSION_ID'))
+          if not app_id or not version_id:
+              raise SystemExit('Upload did not return app/version identifiers')
+          path = f'/apps/{app_id}/versions/{version_id}'
+          apk = pathlib.Path(os.environ['APK'])
+          metadata = json.loads(apk.with_name('output-metadata.json').read_text())
+          element = metadata['elements'][0]
+          expected = {'applicationId': metadata['applicationId'], 'versionCode': element['versionCode'],
+                      'versionName': element['versionName'], 'fileSizeBytes': apk.stat().st_size,
+                      'note': os.environ['RELEASE_NOTE']}
+          version, app = api(path), api(f'/apps/{app_id}')
+          if any(version.get(k) != v for k, v in expected.items()):
+              raise SystemExit('Uploaded version metadata differs from this build')
+          if (app['applicationId'] != metadata['applicationId'] or app['latestVersionCode'] != element['versionCode']
+                  or app['latestVersionName'] != element['versionName'] or app['versionCount'] != 1):
+              raise SystemExit('App latest state differs from this first sample delivery')
+          digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+          if hashlib.sha256(api(path + '/download', binary=True)).hexdigest() != digest:
+              raise SystemExit('Downloaded APK differs from the verified build')
+          share_id = app['shareId']
+          if not re.fullmatch(r'[A-Za-z0-9_-]+', share_id):
+              raise SystemExit('Invalid app share identifier')
+          url = f'https://drebin451.com/app/{share_id}/releases/{version_id}'
+          output = pathlib.Path('build/delivery')
+          output.mkdir(parents=True, exist_ok=True)
+          # Do not publish the private share link in this public repository's logs/artifacts.
+          subprocess.run(['openssl', 'pkeyutl', '-encrypt', '-pubin', '-inkey', '.github/sample-delivery-public.pem',
+                          '-pkeyopt', 'rsa_padding_mode:oaep', '-pkeyopt', 'rsa_oaep_md:sha256',
+                          '-out', str(output / 'release-url.enc')], input=url.encode(), check=True)
+          evidence = {**expected, 'sha256': digest, 'sourceSha': os.environ['GITHUB_SHA'],
+                      'buildHost': 'ubuntu-24.04-arm', 'exactVersionVerified': True, 'downloadedApkIdentical': True}
+          (output / 'verification.json').write_text(json.dumps(evidence, indent=2) + '\n')
+          print(f'Exact Drebin version, latest state, and downloaded APK verified: SHA-256 {digest}')
+          PY
+
+      - name: Retain delivery verification and encrypted private link
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Bitmapji-delivery-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/delivery/
+          if-no-files-found: error
+          retention-days: 14

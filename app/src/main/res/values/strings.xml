@@ -1,5 +1,26 @@
 <resources>
     <string name="app_name">Bitmapji</string>
     <string name="confetti">Confetti</string>
-    <string name="bitmap_description">Heart emoji rendered as a bitmap</string>
+    <string name="choose_emoji">Choose an emoji</string>
+    <string name="bitmap_description">%1$s emoji rendered as a bitmap</string>
+    <string name="emoji_heart">Heart</string>
+    <string name="emoji_grinning">Grinning face</string>
+    <string name="emoji_joy">Tears of joy</string>
+    <string name="emoji_sunglasses">Sunglasses</string>
+    <string name="emoji_heart_eyes">Heart eyes</string>
+    <string name="emoji_star">Star</string>
+    <string name="emoji_fire">Fire</string>
+    <string name="emoji_rocket">Rocket</string>
+    <string name="emoji_party">Party popper</string>
+    <string name="emoji_balloon">Balloon</string>
+    <string name="emoji_rainbow">Rainbow</string>
+    <string name="emoji_sun">Sun</string>
+    <string name="emoji_moon">Moon</string>
+    <string name="emoji_flower">Sunflower</string>
+    <string name="emoji_cat">Cat</string>
+    <string name="emoji_dog">Dog</string>
+    <string name="emoji_pizza">Pizza</string>
+    <string name="emoji_doughnut">Doughnut</string>
+    <string name="emoji_soccer">Soccer ball</string>
+    <string name="emoji_music">Musical note</string>
 </resources>
